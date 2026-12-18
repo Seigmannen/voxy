@@ -123,6 +123,18 @@ public final class ReuseVertexConsumer implements VertexConsumer {
         return this;
     }
 
+    //Since MC 26.4 FluidRenderer emits BakedQuads (with null materialInfo) plus a position offset
+    // instead of writing to a VertexConsumer, so default meta is used like the old vertex path did
+    public ReuseVertexConsumer fluidQuad(BakedQuad quad, float ox, float oy, float oz) {
+        for (int i = 0; i < 4; i++) {
+            var pos = quad.position(i);
+            this.addVertex(ox + pos.x(), oy + pos.y(), oz + pos.z());
+            long puv = quad.packedUV(i);
+            this.setUv(UVPair.unpackU(puv),UVPair.unpackV(puv));
+        }
+        return this;
+    }
+
     private void ensureCanPut() {
         if ((long) (this.count + 5) * VERTEX_FORMAT_SIZE < this.buffer.size) {
             return;

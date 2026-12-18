@@ -16,7 +16,11 @@ import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.storage.LevelResource;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 public class VoxyClientInstance extends VoxyInstance {
     private final Config config;
@@ -65,12 +69,42 @@ public class VoxyClientInstance extends VoxyInstance {
 
     @Override
     protected SectionStorage createStorage(WorldIdentifier identifier) {
+        this.logUnusedLegacyMultiplayerStorage();
         var ctx = new ConfigBuildCtx();
         ctx.setProperty(ConfigBuildCtx.BASE_SAVE_PATH, this.basePath.toString());
         ctx.setProperty(ConfigBuildCtx.WORLD_IDENTIFIER, identifier.getWorldId());
         ctx.setProperty(ConfigBuildCtx.PLAYER_UUID, Minecraft.getInstance().getUser().getProfileId().toString().replace(':','-'));
         ctx.pushPath(ConfigBuildCtx.DEFAULT_STORAGE_PATH);
         return this.config.sectionStorageConfig.build(ctx);
+    }
+
+    /*
+     * Since MC 26.4 remote servers no longer send the (hashed) biome seed, so multiplayer worlds always use seed 0
+     * (see WorldIdentifier.resolveBiomeSeed). Storage folders written by 26.3 are named after the old seed and
+     * contain no metadata saying which dimension they belong to, so they cannot be matched and are not reused.
+     * Log once per connection when such folders exist, so users know why their LoDs are being rebuilt.
+     */
+    private boolean checkedLegacyMultiplayerStorage = false;
+    private synchronized void logUnusedLegacyMultiplayerStorage() {
+        if (this.checkedLegacyMultiplayerStorage) return;
+        this.checkedLegacyMultiplayerStorage = true;
+        var mc = Minecraft.getInstance();
+        if (mc.getSingleplayerServer() != null || mc.getConnection() == null || this.basePath == null) return;
+
+        Set<String> currentIds = new HashSet<>();
+        for (var levelKey : mc.getConnection().levels()) {
+            currentIds.add(new WorldIdentifier(levelKey, 0L, null).getWorldId());
+        }
+        try (var dirs = Files.list(this.basePath)) {
+            long unused = dirs.filter(dir -> Files.isDirectory(dir.resolve("storage")))
+                    .filter(dir -> !currentIds.contains(dir.getFileName().toString()))
+                    .count();
+            if (unused != 0) {
+                Logger.info("Found " + unused + " existing LoD storage folder(s) in " + this.basePath + " that are not reused: since MC 26.4 servers no longer send the world seed, so multiplayer LoD data from older versions has to be loaded again");
+            }
+        } catch (IOException e) {
+            Logger.warn("Could not check for old LoD storage in " + this.basePath + ": " + e);
+        }
     }
 
     public Path getStorageBasePath() {

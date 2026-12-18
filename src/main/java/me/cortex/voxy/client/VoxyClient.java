@@ -1,5 +1,7 @@
 package me.cortex.voxy.client;
 
+import me.cortex.voxy.commonImpl.WorldIdentifier;
+import net.minecraft.world.level.biome.BiomeManager;
 import me.cortex.voxy.client.core.gl.Capabilities;
 import me.cortex.voxy.client.core.rendering.util.SharedIndexBuffer;
 import me.cortex.voxy.common.Logger;
@@ -64,7 +66,16 @@ public class VoxyClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        DebugEntries.init();
+        //Singleplayer/LAN host: use the integrated server's world seed, hashed exactly like MC 26.3 did, so that
+        // client and server identifiers match and existing storage is found. Remote servers: 0 (seed not sent since 26.4).
+        // See WorldIdentifier.resolveBiomeSeed
+        WorldIdentifier.CLIENT_SEED_RESOLVER = level -> {
+            var server = Minecraft.getInstance().getSingleplayerServer();
+            if (server == null) {
+                return 0L;
+            }
+            return BiomeManager.obfuscateSeed(server.getWorldGenSettings().options().seed());
+        };
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             if (VoxyCommon.isAvailable()) {

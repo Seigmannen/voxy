@@ -9,7 +9,9 @@ import me.cortex.voxy.common.world.WorldEngine;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.dimension.DimensionType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -18,6 +20,7 @@ import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.function.ToLongFunction;
 
 public class WorldIdentifier {
     private static final ResourceKey<DimensionType> NULL_DIM_KEY = ResourceKey.create(Registries.DIMENSION_TYPE, Identifier.parse("voxy:null_dimension_id"));
@@ -87,6 +90,25 @@ public class WorldIdentifier {
             return null;
         }
         return instance.getNullable(this);
+    }
+
+    /*
+     * Which biome seed a level's identifier uses (the seed is part of the storage folder name, see getWorldId):
+     *  - Server levels (dedicated or integrated server): BiomeManager.obfuscateSeed(world seed). This is exactly
+     *    the value Level received in MC 26.3 and earlier, so existing storage is found again.
+     *  - Client levels: decided by CLIENT_SEED_RESOLVER, set by the client. In singleplayer and as LAN host it
+     *    reads the world seed from the integrated server and returns the same hashed value as above, so client
+     *    and server agree and 26.3 data is kept. When connected to a remote server it returns 0, because since
+     *    MC 26.4 the server no longer sends the hashed seed to clients. Multiplayer LoD data stored by 26.3
+     *    (under the old seed) is therefore not reused and has to be loaded again.
+     */
+    public static volatile ToLongFunction<Level> CLIENT_SEED_RESOLVER = level -> 0L;
+
+    public static long resolveBiomeSeed(Level level) {
+        if (level instanceof ServerLevel serverLevel) {
+            return BiomeManager.obfuscateSeed(serverLevel.getSeed());
+        }
+        return CLIENT_SEED_RESOLVER.applyAsLong(level);
     }
 
     public static WorldIdentifier of(Level level) {

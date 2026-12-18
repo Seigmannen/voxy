@@ -42,9 +42,7 @@ public abstract class MixinClientLevel {
             final int serverChunkRadius,
             final int serverSimulationDistance,
             final LevelExtractor levelExtractor,
-            final boolean isDebug,
-            final long biomeZoomSeed,
-            final int seaLevel,
+            final int seaLevel,//MC 26.4 removed isDebug and biomeZoomSeed
             CallbackInfo cir) {
         this.bottomSectionY = ((Level)(Object)this).getMinY()>>4;
     }

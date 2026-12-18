@@ -1,3 +1,6 @@
+// Midlertidig av for 26.4.1: Nvidium finnes ikke for denne versjonen ennå.
+// Fjernet også fra client.voxy.mixins.json.
+/*
 package me.cortex.voxy.client.mixin.nvidium;
 
 import com.mojang.renderpearl.api.textures.GpuSampler;
@@ -24,3 +27,4 @@ public class MixinRenderPipeline {
         }
     }
 }
+*/
