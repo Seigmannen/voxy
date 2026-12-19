@@ -8,6 +8,9 @@
   - Singleplayer and LAN host keep their existing LoD data (the seed is read from the integrated server and hashed as before).
   - **Multiplayer LoD data from 26.3 and earlier is not reused and has to be loaded again.** Old folders are left on disk and a line is logged when they are found.
 
+### Added
+- Optional per-world storage on multiplayer: when the server runs the `voxyworldid` mod, the world id it sends during configuration is used instead of seed 0, so different worlds on the same address no longer share LoD data. Without it, nothing changes.
+
 ### Disabled for now
 - Vivecraft and Nvidium integrations (no releases for Minecraft 26.4 yet).
 - Iris integration only works with Iris below 1.12, which does not exist for 26.4.

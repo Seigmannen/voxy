@@ -91,16 +91,21 @@ public class VoxyClientInstance extends VoxyInstance {
         var mc = Minecraft.getInstance();
         if (mc.getSingleplayerServer() != null || mc.getConnection() == null || this.basePath == null) return;
 
+        long seed = ServerWorldId.remoteBiomeSeed();
         Set<String> currentIds = new HashSet<>();
         for (var levelKey : mc.getConnection().levels()) {
-            currentIds.add(new WorldIdentifier(levelKey, 0L, null).getWorldId());
+            currentIds.add(new WorldIdentifier(levelKey, seed, null).getWorldId());
         }
         try (var dirs = Files.list(this.basePath)) {
             long unused = dirs.filter(dir -> Files.isDirectory(dir.resolve("storage")))
                     .filter(dir -> !currentIds.contains(dir.getFileName().toString()))
                     .count();
             if (unused != 0) {
-                Logger.info("Found " + unused + " existing LoD storage folder(s) in " + this.basePath + " that are not reused: since MC 26.4 servers no longer send the world seed, so multiplayer LoD data from older versions has to be loaded again");
+                if (seed == 0L) {
+                    Logger.info("Found " + unused + " existing LoD storage folder(s) in " + this.basePath + " that are not reused: since MC 26.4 servers no longer send the world seed, so multiplayer LoD data from older versions has to be loaded again");
+                } else {
+                    Logger.info("Found " + unused + " LoD storage folder(s) in " + this.basePath + " that belong to other worlds on this address (or to data from before the server sent a world id); they are not used for this world");
+                }
             }
         } catch (IOException e) {
             Logger.warn("Could not check for old LoD storage in " + this.basePath + ": " + e);

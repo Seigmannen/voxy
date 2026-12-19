@@ -67,12 +67,14 @@ public class VoxyClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         //Singleplayer/LAN host: use the integrated server's world seed, hashed exactly like MC 26.3 did, so that
-        // client and server identifiers match and existing storage is found. Remote servers: 0 (seed not sent since 26.4).
-        // See WorldIdentifier.resolveBiomeSeed
+        // client and server identifiers match and existing storage is found. Remote servers: derived from the world id
+        // sent by the "voxyworldid" server mod if present, else 0 (seed not sent since 26.4).
+        // See WorldIdentifier.resolveBiomeSeed and ServerWorldId
+        ServerWorldId.init();
         WorldIdentifier.CLIENT_SEED_RESOLVER = level -> {
             var server = Minecraft.getInstance().getSingleplayerServer();
             if (server == null) {
-                return 0L;
+                return ServerWorldId.remoteBiomeSeed();
             }
             return BiomeManager.obfuscateSeed(server.getWorldGenSettings().options().seed());
         };
