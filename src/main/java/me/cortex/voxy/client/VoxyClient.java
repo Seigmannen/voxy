@@ -98,6 +98,9 @@ public class VoxyClient implements ClientModInitializer {
         return !FREX.isEmpty();
     }
 
+    //Debug toggle (/voxy debug occlusionCulling <true|false>), not saved. When false neither the hiz nor the raster test culls anything
+    public static boolean occlusionCullingEnabled = true;
+
     public static int getOcclusionDebugState() {
         return 0;
     }

@@ -11,6 +11,9 @@
 ### Added
 - Optional per-world storage on multiplayer: when the server runs the `voxyworldid` mod, the world id it sends during configuration is used instead of seed 0, so different worlds on the same address no longer share LoD data. Without it, nothing changes.
 
+### Fixed
+- LoDs disappearing against a bright sky when a boat was in view with Improved Fog enabled (Minecraft 26.4's water mask pass left the blend equation set to MAX).
+
 ### Disabled for now
 - Vivecraft and Nvidium integrations (no releases for Minecraft 26.4 yet).
 - Iris integration only works with Iris below 1.12, which does not exist for 26.4.

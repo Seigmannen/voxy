@@ -291,12 +291,13 @@ public class MDICSectionRenderer extends AbstractSectionRenderer<MDICViewport, B
             glBindBuffer(GL_DRAW_INDIRECT_BUFFER, viewport.drawCountCallBuffer.id);
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, SharedIndexBuffer.INSTANCE.id());
             glEnable(GL_DEPTH_TEST);
-            glDepthFunc(this.properties.closerEqualDepthCompare());
+            glDepthFunc(VoxyClient.occlusionCullingEnabled?this.properties.closerEqualDepthCompare():GL_ALWAYS);
             glColorMask(false, false, false, false);
             glDepthMask(false);
             glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_COMMAND_BARRIER_BIT);
             glDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_BYTE, 6*4);
             glDepthMask(true);
+            glDepthFunc(this.properties.closerEqualDepthCompare());
             glColorMask(true, true, true, true);
             glDisable(GL_DEPTH_TEST);
             if (Capabilities.INSTANCE.repFragTest) {

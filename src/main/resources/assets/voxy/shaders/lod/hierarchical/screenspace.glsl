@@ -151,6 +151,7 @@ bool outsideFrustum() {
 
 bool isCulledByHiz() {
     //if (node22.lodLevel!=0) return false;
+    if (packedHizSize==0u) return false;//Occlusion culling disabled (debug)
 
     //Things start breaking down if the area is the entire scree, no idea why, just abort if we hit this case
     //if ((maxBB.xy-minBB.xy)==vec2(1.0f)) return false;

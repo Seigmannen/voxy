@@ -281,6 +281,11 @@ public class VoxyRenderSystem {
         VanillaGlState.get()._depthFunc(this.properties.closerEqualDepthCompare());
         VanillaGlState.get()._depthMask(true);
         VanillaGlState.get()._disablePolygonOffset();
+        //Voxy only sets the blend func, never the equation, so make sure it is ADD. Since MC 26.4 the water mask pass (boats)
+        // uses BlendOp.MAX, and with improved fog enabled nothing resets it before we render, which made all LoDs blend as
+        // max(lod, background) i.e. they vanished against a bright sky whenever a boat was in view
+        VanillaGlState.get()._blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+        glBlendEquation(GL_FUNC_ADD);
 
         int oldFB = GL11.glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
 

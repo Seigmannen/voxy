@@ -65,7 +65,10 @@ public class VoxyCommands {
                         .executes(ctx->verifyTLNs(ctx, false))
                         .then(ClientCommands.argument("attemptRepair", BoolArgumentType.bool())
                                 .executes(ctx->verifyTLNs(ctx, BoolArgumentType.getBool(ctx, "attemptRepair"))))
-                );
+                )
+                .then(ClientCommands.literal("occlusionCulling")
+                        .then(ClientCommands.argument("enabled", BoolArgumentType.bool())
+                                .executes(VoxyCommands::setOcclusionCulling)));
 
         return ClientCommands.literal("voxy")//.requires((ctx)-> VoxyCommon.getInstance() != null)
                 .then(ClientCommands.literal("reload")
@@ -93,6 +96,12 @@ public class VoxyCommands {
         var r = Minecraft.getInstance().levelExtractor;
         if (r != null) r.allChanged();
         return 0;
+    }
+
+    private static int setOcclusionCulling(CommandContext<FabricClientCommandSource> ctx) {
+        VoxyClient.occlusionCullingEnabled = BoolArgumentType.getBool(ctx, "enabled");
+        ctx.getSource().sendFeedback(Component.literal("Voxy occlusion culling: " + (VoxyClient.occlusionCullingEnabled?"on":"off")));
+        return 1;
     }
 
     private static int verifyTLNs(CommandContext<FabricClientCommandSource> ctx, boolean attemptRepair) {
