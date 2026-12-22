@@ -56,6 +56,22 @@ public class WorldImporter implements IDataImporter {
     private final Codec<PalettedContainer<BlockState>> blockStateCodec;
     private final AtomicInteger estimatedTotalChunks = new AtomicInteger();//Slowly converges to the true value
     private final AtomicInteger totalChunks = new AtomicInteger();
+    private final AtomicInteger skippedNoDataVersion = new AtomicInteger();
+    private final AtomicInteger skippedUpgradeFailed = new AtomicInteger();
+    private final AtomicInteger skippedNoStatus = new AtomicInteger();
+    private final AtomicInteger skippedNotFull = new AtomicInteger();
+    private final AtomicInteger importedRetrogen = new AtomicInteger();
+
+    private void logImportSummary() {
+        Logger.info("Import summary: " + this.totalChunks.get() + " chunks imported (" + this.importedRetrogen.get() + " of them pending biome retrogen), skipped: "
+                + this.skippedNotFull.get() + " not fully generated, "
+                + this.skippedNoStatus.get() + " missing status tag, "
+                + this.skippedNoDataVersion.get() + " missing DataVersion, "
+                + this.skippedUpgradeFailed.get() + " failed datafixer upgrade");
+        if (this.totalChunks.get() == 0 && (this.skippedNoStatus.get() + this.skippedNoDataVersion.get() + this.skippedUpgradeFailed.get()) > 0) {
+            Logger.warn("Import found chunk data but rejected all of it; the chunk NBT format may have changed");
+        }
+    }
     private final AtomicInteger chunksProcessed = new AtomicInteger();
 
     private final ConcurrentLinkedDeque<Runnable> jobQueue = new ConcurrentLinkedDeque<>();
@@ -198,7 +214,12 @@ public class WorldImporter implements IDataImporter {
             return true;
         });
         if (files == null) {
+            Logger.error("Region directory does not exist or is not readable: " + directory.getAbsolutePath());
             return;
+        }
+        Logger.info("Importing region directory " + directory.getAbsolutePath() + " (" + files.length + " region files found)");
+        if (files.length == 0) {
+            Logger.warn("No r.X.Z.mca files found in " + directory.getAbsolutePath() + ", nothing will be imported");
         }
         Arrays.sort(files, File::compareTo);
         this.importRegionsAsync(files, this::importRegionFile);
@@ -274,6 +295,7 @@ public class WorldImporter implements IDataImporter {
                 }
                 if (!this.isRunning) {
                     this.service.blockTillEmpty();
+                    this.logImportSummary();
                     this.completionCallback.onCompletion(this.totalChunks.get());
                     this.worker = null;
                     return;
@@ -293,6 +315,7 @@ public class WorldImporter implements IDataImporter {
                 this.service.shutdown();
                 this.world.releaseRef();
             }
+            this.logImportSummary();
             this.completionCallback.onCompletion(this.totalChunks.get());
         });
         this.worker.setName("World importer");
@@ -453,6 +476,7 @@ public class WorldImporter implements IDataImporter {
         var ver = chunk.getInt("DataVersion");
         if (ver.isEmpty()) {
             //no dice
+            this.skippedNoDataVersion.incrementAndGet();
             this.totalChunks.decrementAndGet();
             return;
         }
@@ -461,22 +485,36 @@ public class WorldImporter implements IDataImporter {
             var upChunk = DataFixers.getDataFixer().update(References.CHUNK, new Dynamic<>(NbtOps.INSTANCE, chunk), ver.get(), curVer).getValue().asCompound();
             if (upChunk.isEmpty()) {
                 //no update, sad beep :<
+                this.skippedUpgradeFailed.incrementAndGet();
                 this.totalChunks.decrementAndGet();
                 return;
             }
             chunk = upChunk.get();
         }
 
-
-        if (!chunk.contains("Status")) {
+        //Chunk status is stored as "status" in current versions (SerializableChunkData), legacy saves used "Status"
+        String statusKey = chunk.contains("status") ? "status" : (chunk.contains("Status") ? "Status" : null);
+        if (statusKey == null) {
             //Its not real so decrement the chunk
+            this.skippedNoStatus.incrementAndGet();
             this.totalChunks.decrementAndGet();
             return;
         }
 
         //Dont process non full chunk sections
-        var status = ChunkStatus.byName(chunk.getStringOr("Status", null));
-        if (status != ChunkStatus.FULL && status != ChunkStatus.EMPTY) {//We also import empty since they are from data upgrade
+        var status = ChunkStatus.byName(chunk.getStringOr(statusKey, null));
+        //26.x MoveNoiseBiomesFix downgrades existing full chunks to noise_biomes and adds a retrogen tag
+        // ({statuses_to_rerun:["minecraft:biomes"], target_status:"minecraft:full"}). Block data is kept intact,
+        // only the biome step is rerun on load, so these chunks are importable
+        boolean retrogenToFull = chunk.getCompound("retrogen")
+                .flatMap(r -> r.getString("target_status"))
+                .map(ChunkStatus::byName)
+                .filter(s -> s == ChunkStatus.FULL)
+                .isPresent();
+        if (retrogenToFull && status != ChunkStatus.FULL) {
+            this.importedRetrogen.incrementAndGet();
+        } else if (status != ChunkStatus.FULL && status != ChunkStatus.EMPTY) {//We also import empty since they are from data upgrade
+            this.skippedNotFull.incrementAndGet();
             this.totalChunks.decrementAndGet();
             return;
         }
@@ -532,6 +570,10 @@ public class WorldImporter implements IDataImporter {
         var blockStates = blockStatesRes.getPartialOrThrow();
         var biomes = this.defaultBiomeProvider;
         var optBiomes = section.getCompound("biomes");
+        if (optBiomes.isEmpty()) {
+            //Retrogen chunks (see importChunkNBT) have their original biomes moved to noise_biomes until the biome step reruns
+            optBiomes = section.getCompound("noise_biomes");
+        }
         if (optBiomes.isPresent()) {
             biomes = this.biomeCodec.parse(NbtOps.INSTANCE, optBiomes.get()).result().orElse(this.defaultBiomeProvider);
         }

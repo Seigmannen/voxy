@@ -13,6 +13,7 @@
 
 ### Fixed
 - LoDs disappearing against a bright sky when a boat was in view with Improved Fog enabled (Minecraft 26.4's water mask pass left the blend equation set to MAX).
+- `/voxy import world` importing almost nothing from worlds saved before 26.4. Chunks upgraded by Minecraft's biome retrogen (status `noise_biomes` with retrogen target `full`) are now imported, and the new lowercase `status` tag is read. The import also looks in the pre-26.1 region folders (`region`, `DIM-1`, `DIM1`) as a fallback, and logs which folder it reads, how many region files it found, and why chunks were skipped.
 
 ### Disabled for now
 - Vivecraft and Nvidium integrations (no releases for Minecraft 26.4 yet).

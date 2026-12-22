@@ -17,6 +17,9 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.network.chat.Component;
+import me.cortex.voxy.common.Logger;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -241,12 +244,53 @@ public class VoxyCommands {
             ctx.getSource().sendError(Component.translatable("You must be in single player to use this command"));
             return 1;
         }
-        var regionPath = DimensionType.getStorageFolder(Minecraft.getInstance().level.dimension(), localServer.getWorldPath(LevelResource.ROOT)).resolve("region");
-        if ((!regionPath.toFile().exists())||!regionPath.toFile().isDirectory()) {
-            ctx.getSource().sendError(Component.translatable("Cannot find region folder for current dimension"));
+        var regionPath = findRegionFolder(Minecraft.getInstance().level.dimension(), localServer.getWorldPath(LevelResource.ROOT));
+        if (regionPath == null) {
+            ctx.getSource().sendError(Component.literal("Cannot find region folder for current dimension (see log for searched paths)"));
             return 1;
         }
         return fileBasedImporter(regionPath.toFile())?0:1;
+    }
+
+    private static int countRegionFiles(Path dir) {
+        var files = dir.toFile().listFiles((d, n) -> n.startsWith("r.") && n.endsWith(".mca"));
+        return files == null ? -1 : files.length;
+    }
+
+    /**
+     * Finds the region folder for a dimension in a world save. 26.1+ stores every dimension
+     * (including the overworld) under dimensions/<namespace>/<path>/region, while older saves
+     * use region/, DIM-1/region and DIM1/region. Prefers the first candidate that actually
+     * contains region files, and logs every candidate checked.
+     */
+    private static Path findRegionFolder(ResourceKey<Level> dimension, Path worldRoot) {
+        var candidates = new java.util.ArrayList<Path>();
+        candidates.add(DimensionType.getStorageFolder(dimension, worldRoot).resolve("region"));
+        if (dimension == Level.OVERWORLD) {
+            candidates.add(worldRoot.resolve("region"));
+        } else if (dimension == Level.NETHER) {
+            candidates.add(worldRoot.resolve("DIM-1").resolve("region"));
+        } else if (dimension == Level.END) {
+            candidates.add(worldRoot.resolve("DIM1").resolve("region"));
+        }
+
+        Path firstExisting = null;
+        for (var candidate : candidates) {
+            int count = countRegionFiles(candidate);
+            Logger.info("Import: checking region folder " + candidate.toAbsolutePath() + " for " + dimension.identifier() + ": " + (count < 0 ? "does not exist" : count + " region files"));
+            if (count > 0) {
+                return candidate;
+            }
+            if (count == 0 && firstExisting == null) {
+                firstExisting = candidate;
+            }
+        }
+        if (firstExisting != null) {
+            Logger.warn("Import: region folder " + firstExisting.toAbsolutePath() + " exists but contains no region files");
+        } else {
+            Logger.error("Import: no region folder found for " + dimension.identifier() + " in " + worldRoot.toAbsolutePath());
+        }
+        return firstExisting;
     }
 
     private static int importWorld(CommandContext<FabricClientCommandSource> ctx) {
@@ -256,17 +300,19 @@ public class VoxyCommands {
         }
 
         var name = ctx.getArgument("world_name", String.class);
-        var file = new File("saves").toPath().resolve(name);
+        var file = Minecraft.getInstance().gameDirectory.toPath().resolve("saves").resolve(name);
         name = name.toLowerCase(Locale.ROOT);
         if (name.endsWith("/")) {
             name = name.substring(0, name.length()-1);
         }
+        Logger.info("Import: resolving world \"" + name + "\" at " + file.toAbsolutePath());
         if (file.resolve("level.dat").toFile().exists()) {
-            var dimFile = DimensionType.getStorageFolder(Minecraft.getInstance().level.dimension(), file)
-                    .resolve("region")
-                    .toFile();
-            if (!dimFile.isDirectory()) return 1;
-            return fileBasedImporter(dimFile)?0:1;
+            var regionPath = findRegionFolder(Minecraft.getInstance().level.dimension(), file);
+            if (regionPath == null) {
+                ctx.getSource().sendError(Component.literal("Cannot find region folder for current dimension in " + file.toAbsolutePath() + " (see log)"));
+                return 1;
+            }
+            return fileBasedImporter(regionPath.toFile())?0:1;
             //We are in a world directory, so import the current dimension we are in
             /*
             for (var dim : new String[]{"overworld", "the_nether", "the_end"}) {//This is so annoying that you cant loop through all the dimensions
